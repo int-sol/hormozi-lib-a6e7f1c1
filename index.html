@@ -8,7 +8,7 @@
 <meta name="color-scheme" content="light dark">
 <title>Transcript search</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=mxhz02zo">
+<link rel="stylesheet" href="style.css?v=mxhzxj80">
 </head>
 <body>
 <div id="searchpane">
@@ -19,6 +19,7 @@
     <button type="submit">Search</button>
   </form>
   <div id="filters"></div>
+  <div id="filterbar"><div id="active"></div><button id="clear" type="button" hidden>Clear</button></div>
 </header>
 <main>
   <div id="bar" hidden>
@@ -26,11 +27,13 @@
     <label id="sortwrap">Sort <select id="sort"><option value="count">Most matches</option><option value="new">Newest</option><option value="old">Oldest</option></select></label>
   </div>
   <p id="note" hidden></p>
+  <ul id="tree" class="tree"></ul>
+  <p id="empty" class="empty" hidden>No clips</p>
   <div id="results"></div>
   <div id="morewrap" hidden><button id="more" type="button">Show more videos</button></div>
 </main>
 <footer>Preview. Captions are automatic, so some names and terms are spelled oddly.</footer>
 </div>
-<script type="module" src="app.js?v=mxhz02zo"></script>
+<script type="module" src="app.js?v=mxhzxj80"></script>
 </body>
 </html>

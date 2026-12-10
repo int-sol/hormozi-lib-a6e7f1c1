@@ -112,9 +112,44 @@ body.has-pill{padding-bottom:76px}
 @keyframes qsEdgePulse{0%{transform:scaleX(1)}35%{transform:scaleX(2.2);opacity:1}100%{transform:scaleX(1)}}
 @media (prefers-reduced-motion:reduce){.qs-edge-bar,.qs-pill{animation:none!important;transition:none!important}}
 
-/* Category toggle chips: one row that scrolls sideways */
+/* Filter chip groups: wrapping rows, each collapsed to two rows with a "+N more" chip */
 #filters{margin-top:12px}
-.chiprow{display:flex;gap:6px;overflow-x:auto;padding:2px 16px 6px;margin:0 -16px;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-padding:0 16px}
-.chiprow::-webkit-scrollbar{display:none}
-.tchip{flex:none;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:999px;padding:6px 12px;font-size:13.5px;white-space:nowrap;-webkit-tap-highlight-color:transparent}
-.tchip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.fg{padding:6px 0 2px}
+.fgl{font-size:12px;font-weight:650;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin-bottom:5px}
+.fchips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.fchip{flex:none;max-width:100%;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:999px;padding:6px 12px;font-size:13.5px;line-height:1.25;-webkit-tap-highlight-color:transparent;overflow-wrap:anywhere}
+.fchip[hidden]{display:none}
+.fchip .c{color:var(--mut);font-size:12px;margin-left:5px;font-variant-numeric:tabular-nums}
+.fchip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.fchip.on .c{color:rgba(255,255,255,.8)}
+.fchip.zero{opacity:.45}
+.fmore{border:1px dashed var(--mut);background:none;color:var(--acc);border-radius:999px;padding:5px 11px;font-size:13.5px;font-weight:600}
+.fwq{width:100%;max-width:360px;font-size:16px;padding:7px 12px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--fg);margin-bottom:7px;-webkit-appearance:none;appearance:none}
+#filterbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}
+#filterbar:not(:has(.achip)){display:none}
+#active{display:flex;flex-wrap:wrap;gap:6px}
+.achip{border:1px solid var(--acc);background:var(--card);color:var(--acc);border-radius:999px;padding:3px 10px 3px 11px;font-size:13px}
+.achip::after{content:" \00d7";opacity:.7}
+#clear{border:1px solid var(--line);background:var(--card);color:var(--acc);border-radius:999px;padding:3px 11px;font-size:13px}
+
+/* Browse tree (shown while the search box is empty) */
+ul.tree,ul.kids,ul.clips{list-style:none;margin:0;padding:0}
+#tree{margin:10px 0 30px}
+#tree>li{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:8px 0;overflow:hidden}
+.node{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:none;color:var(--fg);padding:11px 14px;font-size:15.5px;line-height:1.3;-webkit-tap-highlight-color:rgba(31,94,255,.1)}
+#tree>li>.node{font-weight:650;font-size:16px;padding:13px 14px}
+.node .nm{flex:1;min-width:0}
+.node .ct{color:var(--mut);font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
+.node::before{content:"";flex:none;width:7px;height:7px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(-45deg);transition:transform .18s ease;margin-right:3px}
+.node[aria-expanded=true]::before{transform:rotate(45deg)}
+.kids>li{border-top:1px solid var(--line)}
+.kids .node{padding-left:calc(14px + min(var(--d,1), 3) * 12px)}
+.clip{border-top:1px solid var(--line)}
+.clip a{display:block;color:inherit;text-decoration:none;padding:10px 14px 10px calc(14px + min(var(--d,0), 3) * 8px);-webkit-tap-highlight-color:rgba(31,94,255,.12);touch-action:pan-y}
+.clip .ts{flex:none;white-space:nowrap}
+.clip .cm{display:flex;gap:8px;align-items:baseline;font-size:12.5px;color:var(--mut);margin-bottom:2px;min-width:0}
+.clip .cv{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.clip .ctl{font-weight:600;font-size:15px;line-height:1.35}
+.clip .cs{font-size:14px;line-height:1.42;color:var(--mut);margin-top:2px}
+.clip.inq .sw-front{box-shadow:inset 3px 0 0 var(--acc)}
+.cmore{display:block;width:100%;border:0;border-top:1px solid var(--line);background:none;color:var(--acc);padding:11px;font-size:14px}

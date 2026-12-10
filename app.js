@@ -1,8 +1,9 @@
-import { Engine, fmtTime, clipUrl, clipStart, tokenTime } from "./engine.js?v=mxhz02zo";
-import { tokens } from "./tok.js?v=mxhz02zo";
-import { createQueue, attachSwipe } from "./queue.js?v=mxhz02zo";
-import { mountQueueSheet } from "./queue-ui.js?v=mxhz02zo";
-import { createChipBar, readState, writeState, passes } from "./filters.js?v=mxhz02zo";
+import { Engine, fmtTime, clipUrl, clipStart, tokenTime } from "./engine.js?v=mxhzxj80";
+import { tokens } from "./tok.js?v=mxhzxj80";
+import { createQueue, attachSwipe } from "./queue.js?v=mxhzxj80";
+import { mountQueueSheet } from "./queue-ui.js?v=mxhzxj80";
+import { createTree } from "./tree.js?v=mxhzxj80";
+import { createFilterChips, readState, writeState, passes, facetGroups, frameworkGroup } from "./filters.js?v=mxhzxj80";
 
 const $ = (s) => document.querySelector(s);
 const fetchBuf = async (url, fresh) => {
@@ -127,9 +128,10 @@ async function doSearch(q, fromHash) {
   q = q.trim();
   const my = ++run;
   $("#results").replaceChildren(); $("#morewrap").hidden = true; $("#note").hidden = true;
-  if (!q) { $("#bar").hidden = true; return; }
+  if (!q) { lastQ = ""; allGroups = null; current = null; if (!fromHash) writeQuery(""); showTree(); return; }
+  showResults();
   lastQ = q;
-  if (!fromHash) history.replaceState(null, "", location.search + "#q=" + encodeURIComponent(q));
+  if (!fromHash) writeQuery(q);
   $("#bar").hidden = false; $("#status").textContent = "Searching...";
   try {
     await ready;
@@ -139,11 +141,14 @@ async function doSearch(q, fromHash) {
     const aliasNote = r.clauses.flatMap((c) => c.pos.filter((a) => a.length > 1).map((a) => a.slice(1))).flat();
     if (aliasNote.length) { $("#note").textContent = "Also counting these spellings: " + [...new Set(aliasNote)].join(", ") + "."; $("#note").hidden = false; }
     await topicsReady;
-    const groups = await filterGroups(r.groups);
+    allGroups = await annotate(r.groups);
+    countChips(allGroups);
+    const groups = filterHits(allGroups);
     const total = groups.reduce((s, g) => s + g.hits.length, 0);
     if (!total) {
       $("#sortwrap").hidden = true;
       $("#status").textContent = "No matches";
+      current = { r, sorted: [] };
       if (r.total && chips.anySelected()) { $("#results").append(el("p", "empty", "No matches in the selected categories.")); return; }
       const why = r.missing.length ? "These words never appear in the transcripts: " + r.missing.join(", ") + "." : r.clauses.length > 1 || r.clauses[0].phrase ? "No passage has all of that. Try fewer words, or remove the quotes." : "";
       if (why) $("#results").append(el("p", "empty", why));
@@ -158,75 +163,195 @@ async function doSearch(q, fromHash) {
 
 $("#f").addEventListener("submit", (e) => { e.preventDefault(); $("#q").blur(); doSearch($("#q").value); });
 $("#more").addEventListener("click", renderPage);
-$("#sort").addEventListener("change", () => { if (!current) return; $("#results").replaceChildren(); current.sorted = sortGroups(current.r.groups, $("#sort").value); shown = 0; renderPage(); });
+$("#sort").addEventListener("change", () => { if (!current) return; $("#results").replaceChildren(); current.sorted = sortGroups(filterHits(allGroups || current.r.groups), $("#sort").value); shown = 0; renderPage(); });
 
-// Category chips. d/topics.bin holds the broad topics and, per video, the clips as [start seconds, topic bitmask].
+// Filter chips. d/topics.bin holds the broad topics, the framework names, and per video the clips as
+// [start seconds, topic mask, stage mask, constraint mask, business mask, format mask, [framework indexes]].
 // A hit belongs to the clip whose time range contains the hit's own time (the time of the matched words).
+// Chips in one group combine with OR, groups with AND. Chip counts are hits of the current search that pass every other group.
 let topicData = null;
 const topicsReady = eng.json("d/topics.bin").then((j) => { topicData = j; }).catch(() => { topicData = null; });
-const topicGroups = () => [{ key: "topic", label: "Categories", chips: (topicData?.topics || []).map(([id, name], i) => ({ id, name, bit: 2 ** i })) }];
-let chips = createChipBar($("#filters"), []);
-const GROUP_KEYS = ["topic"];
-const bitLookup = new Map();
-function bitOf(key, id) { return bitLookup.get(key + "\u0000" + id) || 0; }
+const MASK_KEYS = ["topic", "stage", "constraint", "type", "format"];
+let chips = createFilterChips($("#filters"), [], { onChange: chipsChanged });
+let GROUPS_DEF = [];
 function setupChips() {
-  const groups = topicGroups();
-  for (const g of groups) for (const c of g.chips) bitLookup.set(g.key + "\u0000" + c.id, c.bit);
-  chips = createChipBar($("#filters"), groups, { onChange: chipsChanged });
-  chips.setAll(readState(location.search, GROUP_KEYS));
+  const topics = { key: "topic", label: "Topics", chips: (topicData?.topics || []).map(([id, name], i) => ({ id, name, bit: 2 ** i })) };
+  const groups = [topics, ...facetGroups(), frameworkGroup(topicData?.frameworks || [])];
+  for (const g of groups) g.chips.forEach((c, i) => { if (c.bit == null) c.bit = g.key === "fw" ? i : 2 ** i; });
+  GROUPS_DEF = groups;
+  chips.setGroups(groups);
+  chips.setAll(readState(location.search, GROUPS_DEF));
+  renderActive();
 }
 function syncUrl() {
-  const url = location.pathname + writeState(location.search, chips.state(), GROUP_KEYS) + location.hash;
+  const url = location.pathname + writeState(location.search, chips.state(), chips.keys());
   history.replaceState(null, "", url);
 }
 function chipsChanged() {
   syncUrl();
-  if (current || lastQ) { $("#results").replaceChildren(); doSearch($("#q").value || lastQ || "", true); }
+  renderActive();
+  if (view === "tree") renderTreeView(); else applyFilters();
 }
 topicsReady.then(setupChips);
 
-// Topic mask of the clip that contains time "at" in video vi. 0 when no clip covers it.
-function maskAt(vi, at) {
+// Active chips under the groups: each removes itself.
+function renderActive() {
+  const box = $("#active"); box.replaceChildren();
+  const st = chips.state();
+  let n = 0;
+  for (const key of chips.keys()) for (const id of st[key] || []) {
+    const g = GROUPS_DEF.find((x) => x.key === key);
+    const c = g && g.chips.find((x) => x.id === id);
+    const name = c ? c.name : id;
+    n++;
+    const b = el("button", "achip", name); b.type = "button"; b.setAttribute("aria-label", "Remove " + name);
+    b.addEventListener("click", () => { chips.toggle(key, id); chipsChanged(); });
+    box.append(b);
+  }
+  $("#clear").hidden = n === 0;
+}
+$("#clear").addEventListener("click", () => { chips.clearAll(); chipsChanged(); });
+
+// Masks of the clip that contains time "at" in video vi.
+function masksAt(vi, at) {
   const clips = topicData?.clips?.[vi];
-  if (!clips || !clips.length) return 0;
-  let m = 0;
-  for (const [s, mask] of clips) { if (s <= at + 1) m = mask; else break; }
-  return m;
+  const out = { topic: 0, stage: 0, constraint: 0, type: 0, format: 0, fw: [] };
+  if (!clips || !clips.length) return out;
+  let row = null;
+  for (const c of clips) { if (c[0] <= at + 1) row = c; else break; }
+  if (!row) return out;
+  MASK_KEYS.forEach((k, i) => { out[k] = row[i + 1] || 0; });
+  out.fw = row[6] || [];
+  return out;
 }
 
-async function filterGroups(groups) {
-  if (!chips.anySelected() || !topicData) return groups;
-  const state = chips.state();
+let allGroups = null;   // hits of the current search before the chips, each hit with its clip masks
+async function annotate(groups) {
   const out = [];
   for (const g of groups) {
     const need = new Set();
     for (const h of g.hits) need.add(h.pid);
     const texts = await eng.passages([...need]);
-    const hits = g.hits.filter((h) => {
+    out.push({ vi: g.vi, hits: g.hits.map((h) => {
       const p = texts.get(h.pid);
       const at = tokenTime(p, Math.min(...h.matches.map((m) => m.off)));
-      return passes({ topic: maskAt(g.vi, at) }, state, bitOf);
-    });
+      return { ...h, masks: masksAt(g.vi, at) };
+    }) });
+  }
+  return out;
+}
+const bitOf = (key, id) => chips.bitOf(key, id);
+const groupChips = (key) => { const g = GROUPS_DEF.find((x) => x.key === key); return g ? g.chips : []; };
+const fwId = (i) => { const c = groupChips("fw")[i]; return c ? c.id : null; };
+function countChips(groups) {
+  const st = chips.state();
+  const counts = {};
+  for (const key of chips.keys()) counts[key] = new Map();
+  for (const g of groups) for (const h of g.hits) {
+    for (const key of chips.keys()) {
+      if (!passes(h.masks, st, bitOf, key)) continue;
+      const m = counts[key];
+      if (key === "fw") { for (const i of h.masks.fw) { const id = fwId(i); if (id) m.set(id, (m.get(id) || 0) + 1); } }
+      else { const mask = h.masks[key] || 0; for (const c of groupChips(key)) if (mask & c.bit) m.set(c.id, (m.get(c.id) || 0) + 1); }
+    }
+  }
+  chips.setCounts(counts);
+}
+function filterHits(groups) {
+  const st = chips.state();
+  const out = [];
+  for (const g of groups) {
+    const hits = g.hits.filter((h) => passes(h.masks, st, bitOf));
     if (hits.length) out.push({ vi: g.vi, hits });
   }
   return out;
 }
+function applyFilters() {
+  if (!allGroups) return;
+  countChips(allGroups);
+  const groups = filterHits(allGroups);
+  const total = groups.reduce((s, g) => s + g.hits.length, 0);
+  const r = current?.r;
+  $("#results").replaceChildren(); $("#morewrap").hidden = true; shown = 0;
+  if (!total) {
+    $("#sortwrap").hidden = true;
+    $("#status").textContent = "No matches";
+    if (chips.anySelected()) $("#results").append(el("p", "empty", "No matches in the selected categories."));
+    return;
+  }
+  $("#sortwrap").hidden = false;
+  $("#status").textContent = plural(total, "match") + " in " + plural(groups.length, "video");
+  current = { r, sorted: sortGroups(groups, $("#sort").value) };
+  renderPage();
+}
+
 
 // Queue: swipe a result row right to add it, left to remove it. The count sits in the pill at the bottom right.
 const queue = createQueue();
 mountQueueSheet(queue);
 const clipOf = (row) => { const a = row.querySelector("a"); return a ? { v: a.dataset.v, t: Number(a.dataset.t), n: a.dataset.n, x: a.dataset.x } : null; };
-attachSwipe($("#results"), {
+const swipeOpts = {
   rowSelector: ".hit",
   itemOf: clipOf,
   rightEnabled: (it) => !queue.has(it.v, it.t),
   leftEnabled: (it) => queue.has(it.v, it.t),
   onRight: (it) => queue.add(it),
   onLeft: (it) => { const i = queue.items().findIndex((x) => x.v === it.v && x.t === Math.floor(it.t)); if (i >= 0) queue.remove(i); },
+};
+attachSwipe($("#results"), { ...swipeOpts, rowSelector: ".hit" });
+attachSwipe($("#tree"), { ...swipeOpts, rowSelector: ".clip" });
+// ---------- view: tree while the query is empty, transcript hits otherwise. The query and the chips are in the URL query. ----------
+let view = "tree";
+const tree = createTree($("#tree"), {
+  queue,
+  passes: (m, skip) => passes(m, chips.state(), bitOf, skip),
+  statusEl: $("#status"),
+  emptyEl: $("#empty"),
 });
-function fromHash() {
+const treeReady = eng.json("d/browse.json").then((j) => tree.load(j)).catch((e) => console.error(e));
+function queryFromUrl() {
+  const p = new URLSearchParams(location.search);
+  if (p.has("q")) return p.get("q");
   const m = location.hash.match(/^#q=(.*)$/);
-  if (m) { let q; try { q = decodeURIComponent(m[1]); } catch { return; } if (q === lastQ && $("#results").children.length) return; $("#q").value = q; lastQ = q; doSearch(q, true); }
+  if (m) { try { return decodeURIComponent(m[1]); } catch { return ""; } }
+  return "";
 }
-addEventListener("hashchange", fromHash);
-fromHash();
+function writeQuery(q) {
+  const p = new URLSearchParams(location.search);
+  if (q.trim()) p.set("q", q.trim()); else p.delete("q");
+  const s = p.toString().replace(/%2C/g, ",");
+  history.replaceState(null, "", location.pathname + (s ? "?" + s : ""));
+}
+function showTree() {
+  view = "tree";
+  $("#results").replaceChildren(); $("#morewrap").hidden = true; $("#note").hidden = true;
+  $("#sortwrap").hidden = true;
+  $("#bar").hidden = false;
+  $("#tree").hidden = false;
+  treeReady.then(() => { if (view === "tree") renderTreeView(); });
+}
+function renderTreeView() {
+  tree.render(chips.anySelected());
+  chips.setCounts(tree.chipCounts(chips.keys(), groupChips));
+}
+function showResults() {
+  view = "results";
+  $("#tree").hidden = true; $("#empty").hidden = true;
+}
+// Typing switches views: empty shows the tree, text shows hits (after a short pause).
+let typeTimer = 0;
+$("#q").addEventListener("input", () => {
+  clearTimeout(typeTimer);
+  const q = $("#q").value.trim();
+  if (!q) { writeQuery(""); doSearch("", true); return; }
+  typeTimer = setTimeout(() => doSearch(q), 350);
+});
+addEventListener("hashchange", () => { if (!/^#q=/.test(location.hash)) return; const q = queryFromUrl(); writeQuery(q); $("#q").value = q; doSearch(q, true); });
+addEventListener("popstate", () => { const q = queryFromUrl(); $("#q").value = q; chips.setAll(readState(location.search, GROUPS_DEF)); renderActive(); doSearch(q, true); });
+{
+  const q = queryFromUrl();
+  $("#q").value = q;
+  if (location.hash) writeQuery(q);   // old links used #q=
+  doSearch(q, true);
+  treeReady.then(() => { document.documentElement.dataset.ready = "1"; });
+}
