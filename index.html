@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="color-scheme" content="light dark">
+<title>Transcript search</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css?v=mxhz02zo">
+</head>
+<body>
+<div id="searchpane">
+<header>
+  <h1>Transcript search</h1>
+  <form id="f" role="search" autocomplete="off">
+    <input id="q" type="search" name="q" placeholder="Search the transcripts" enterkeyhint="search" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Search the transcripts">
+    <button type="submit">Search</button>
+  </form>
+  <div id="filters"></div>
+</header>
+<main>
+  <div id="bar" hidden>
+    <div id="status" aria-live="polite"></div>
+    <label id="sortwrap">Sort <select id="sort"><option value="count">Most matches</option><option value="new">Newest</option><option value="old">Oldest</option></select></label>
+  </div>
+  <p id="note" hidden></p>
+  <div id="results"></div>
+  <div id="morewrap" hidden><button id="more" type="button">Show more videos</button></div>
+</main>
+<footer>Preview. Captions are automatic, so some names and terms are spelled oddly.</footer>
+</div>
+<script type="module" src="app.js?v=mxhz02zo"></script>
+</body>
+</html>
