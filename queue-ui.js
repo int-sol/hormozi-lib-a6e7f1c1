@@ -3,7 +3,7 @@
 //   collapsed: a small pill, bottom right, showing the count. Hidden while the queue is empty.
 //   expanded:  a sheet over the results with the list (swipe left removes, grip reorders), Play on YouTube, Step through, Clear.
 //   tap the pill to open, drag it up to pull the sheet up, drag the sheet's top down or tap outside to close.
-import { clipLink, playlistLinks, attachSwipe, reducedMotion } from "./queue.js?v=mxhzxj80";
+import { clipLink, playlistLinks, attachSwipe, reducedMotion } from "./queue.js?v=mxim4yv2";
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const fmt = (sec) => { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60; const p = (n) => String(n).padStart(2, "0"); return h ? h + ":" + p(m) + ":" + p(s) : m + ":" + p(s); };
@@ -24,8 +24,7 @@ export function mountQueueSheet(queue) {
   head.append(grab, title, close);
   const actions = el("div", "qactions");
   const list = el("ol", "qlist");
-  const note = el("p", "qnote");
-  sheet.append(head, actions, list, note);
+  sheet.append(head, actions, list);
   const pill = el("button", "qs-pill"); pill.type = "button";
   pill.setAttribute("aria-expanded", "false");
   const edge = el("button", "qs-edge"); edge.type = "button";
@@ -78,8 +77,7 @@ export function mountQueueSheet(queue) {
     title.textContent = items.length ? "Queue, " + items.length + (items.length === 1 ? " clip" : " clips") : "Queue";
     if (step >= items.length) step = 0;
     actions.replaceChildren(); list.replaceChildren();
-    if (!items.length) { note.textContent = "The queue is empty. Swipe a result right to add it."; return; }
-    note.textContent = "Play on YouTube makes a temporary playlist. Every video in it starts at the beginning. Step through opens each clip at its own start time. Swipe a clip left to remove it.";
+    if (!items.length) return;
     const links = playlistLinks(items);
     for (const l of links) {
       const a = el("a", "qbtn", links.length === 1 ? "Play on YouTube" : "Play on YouTube, videos " + l.from + " to " + l.to);
