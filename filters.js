@@ -28,6 +28,9 @@ export const facetLabel = (field, v) => (v === "any" ? (field === "stage" ? "Any
 export const facetGroups = () => Object.keys(FACETS).map((f) => ({ key: FACET_KEYS[f], field: f, label: { stage: "Stage", constraint: "Constraint", business_type: "Business", format: "Format" }[f],
   chips: FACETS[f].map((v, i) => ({ id: v, name: facetLabel(f, v), bit: 2 ** i })) }));
 
+// Source (channel) filter: Hormozi's own channel or MoreMozi. Every clip carries bit 1 or 2 in m.src.
+export const sourceGroup = () => ({ key: "src", label: "Source", chips: [{ id: "hormozi", name: "Hormozi", bit: 1 }, { id: "moremozi", name: "MoreMozi", bit: 2 }] });
+
 // Framework names -> URL slugs, unique, in the given order (clip count, most first).
 export function frameworkSlugs(names) {
   const seen = new Map(), out = [];

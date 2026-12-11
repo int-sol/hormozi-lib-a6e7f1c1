@@ -257,3 +257,11 @@ body.has-pill{padding-bottom:76px}
 .dls-go{flex:none;border:0;background:var(--acc);color:#fff;font-weight:700;border-radius:999px;padding:9px 18px;font-size:14px;min-width:96px}
 .dls-go.done{background:#1f8a4c}
 .dls-parts > .dls-go{align-self:flex-start}
+
+.cbw{flex:1;min-width:0}
+.rcd{margin-top:4px;font-size:13px}
+.rcd summary{cursor:pointer;color:var(--acc2);font-size:12.5px;padding:2px 0}
+.rcl{list-style:none;margin:4px 0 2px;padding:0 0 0 2px}
+.rcl li{padding:3px 0;line-height:1.35}
+.rcl a{color:var(--fg)}
+.rcm{color:var(--mut);font-size:12px}

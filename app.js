@@ -1,9 +1,9 @@
-import { Engine, fmtTime, clipUrl, clipStart, tokenTime } from "./engine.js?v=mxisw21n";
-import { tokens } from "./tok.js?v=mxisw21n";
-import { createQueue } from "./queue.js?v=mxisw21n";
-import { mountQueueSheet } from "./queue-ui.js?v=mxisw21n";
-import { createDownloader, downloadIcon } from "./download.js?v=mxisw21n";
-import { createFilterChips, readState, writeState, passes, facetGroups, frameworkGroup, frameworkSlugs } from "./filters.js?v=mxisw21n";
+import { Engine, fmtTime, clipUrl, clipStart, tokenTime } from "./engine.js?v=mxiztuab";
+import { tokens } from "./tok.js?v=mxiztuab";
+import { createQueue } from "./queue.js?v=mxiztuab";
+import { mountQueueSheet } from "./queue-ui.js?v=mxiztuab";
+import { createDownloader, downloadIcon } from "./download.js?v=mxiztuab";
+import { createFilterChips, readState, writeState, passes, facetGroups, sourceGroup, frameworkGroup, frameworkSlugs } from "./filters.js?v=mxiztuab";
 
 // Catalog: video and clip grids sorted by YouTube views, tag listings, a tag index, video pages, transcript search.
 // Every view is a URL query: ?tab=clips&sort=new&page=2&topic=sales  ?v=ID  ?p=tags  ?q=words
@@ -31,10 +31,10 @@ const plural = (n, w) => nf.format(n) + " " + w + (n === 1 ? "" : "s");
 // ---------- data ----------
 let D = null, GROUPS = [], bits = new Map();
 const bitOf = (key, id) => bits.get(key + "\u0000" + id) || 0;
-const dataReady = eng.bin("d/cat.json?v=mxisw21n").then((u) => {
+const dataReady = eng.bin("d/cat.json?v=mxiztuab").then((u) => {
   const j = JSON.parse(new TextDecoder().decode(u));
-  const V = j.v.map((r, i) => ({ i, id: r[0], title: r[1], ct: r[2], date: r[3], dur: r[4], views: r[5], live: r[6], clips: [], topics: new Map(), subs: new Map() }));
-  const C = j.c.map((r, i) => ({ i, vi: r[0], st: r[1], en: r[2], title: r[3], m: { topic: r[4], stage: r[5], constraint: r[6], type: r[7], format: r[8], fw: r[9], sub: r[10] } }));
+  const V = j.v.map((r, i) => ({ i, id: r[0], title: r[1], ct: r[2], date: r[3], dur: r[4], views: r[5], live: r[6], src: r[7] || 0, clips: [], topics: new Map(), subs: new Map() }));
+  const C = j.c.map((r, i) => ({ i, vi: r[0], st: r[1], en: r[2], title: r[3], m: { topic: r[4], stage: r[5], constraint: r[6], type: r[7], format: r[8], fw: r[9], sub: r[10], src: V[r[0]].src ? 2 : 1 } }));
   for (const c of C) {
     const v = V[c.vi]; v.clips.push(c.i);
     for (let b = 0; b < j.t.length; b++) if (c.m.topic & (2 ** b)) v.topics.set(b, (v.topics.get(b) || 0) + 1);
@@ -45,13 +45,15 @@ const dataReady = eng.bin("d/cat.json?v=mxisw21n").then((u) => {
   const subs = { key: "sub", label: "Subtopics", searchable: true, chips: j.s.map(([id, name, ti], i) => ({ id, name, bit: i, topic: ti })) };
   const fw = frameworkGroup(j.fw);
   fw.chips.forEach((c, i) => { c.bit = i; });
-  GROUPS = [topics, subs, ...facetGroups(), fw];
+  GROUPS = [topics, subs, ...facetGroups(), sourceGroup(), fw];
   for (const g of GROUPS) g.chips.forEach((c, i) => bits.set(g.key + "\u0000" + c.id, c.bit != null ? c.bit : 2 ** i));
   D = { fetched: j.f, V, C, byId: new Map(V.map((v) => [v.id, v])), topics: j.t, subs: j.s, subSlugs, fw: j.fw, fwSlugs: frameworkSlugs(j.fw) };
   window.__cat = D;
 });
 let sums = null;
-const summaries = () => sums || (sums = eng.bin("d/sum.json?v=mxisw21n").then((u) => JSON.parse(new TextDecoder().decode(u))));
+let rcs = null;
+const reclips = () => rcs || (rcs = eng.bin("d/rc.json?v=mxiztuab").then((u) => JSON.parse(new TextDecoder().decode(u))));
+const summaries = () => sums || (sums = eng.bin("d/sum.json?v=mxiztuab").then((u) => JSON.parse(new TextDecoder().decode(u))));
 const group = (key) => GROUPS.find((g) => g.key === key);
 const chipOf = (key, id) => { const g = group(key); return g && g.chips.find((c) => c.id === id); };
 const KEYS = () => GROUPS.map((g) => g.key);
@@ -107,6 +109,9 @@ const maskNames = (key, mask) => group(key).chips.filter((c) => (mask & c.bit) &
 const topicNames = (mask) => D.topics.filter((_, b) => mask & (2 ** b)).map((t) => t[1]);
 const tagLine = (parts) => parts.filter(([, l]) => l.length).map(([k, l]) => k + ": " + l.join(", ")).join("; ");
 const dateLine = (v) => v.date || "unknown";
+const CHANNEL = "MoreMozi";
+const dot = (...p) => p.filter(Boolean).join(" \u00b7 ");
+const chanLine = (v) => (v.src ? "   Channel: " + CHANNEL : "");
 function videoItem(v) {
   const top = (m, n) => topEntries(m, n).map((x) => x[0]);
   const fac = {};
@@ -119,7 +124,7 @@ function videoItem(v) {
   for (const ci of v.clips) for (const i of D.C[ci].m.fw) fwc.set(D.fw[i], (fwc.get(D.fw[i]) || 0) + 1);
   const tags = tagLine([["Topics", top(v.topics, 3).map((b) => D.topics[b][1])], ["Subtopics", top(v.subs, 5).map((s) => D.subs[s][1])], ["Stage", fac.stage], ["Constraint", fac.constraint], ["Business", fac.type], ["Format", fac.format], ["Frameworks", topEntries(fwc, 5).map((x) => x[0])]]);
   return { vi: v.i, st: 0, en: Infinity, vid: v.id, head: (n, N) => [
-    "========================================", "VIDEO " + n + " of " + N + ": " + v.title, "Link: " + yt(v.id), "Uploaded: " + dateLine(v) + "   Views: " + nf.format(v.views) + "   Length: " + fmtTime(v.dur), tags ? "Tags: " + tags : "",
+    "========================================", "VIDEO " + n + " of " + N + ": " + v.title, "Link: " + yt(v.id), "Uploaded: " + dateLine(v) + "   Views: " + nf.format(v.views) + "   Length: " + fmtTime(v.dur) + chanLine(v), tags ? "Tags: " + tags : "",
   ].filter(Boolean).join("\n") };
 }
 function clipItem(c) {
@@ -129,7 +134,7 @@ function clipItem(c) {
   const tags = tagLine([["Topics", topicNames(m.topic)], ["Subtopics", m.sub.map((s) => D.subs[s][1])], ["Stage", maskNames("stage", m.stage)], ["Constraint", maskNames("constraint", m.constraint)], ["Business", maskNames("type", m.type)], ["Format", maskNames("format", m.format)], ["Frameworks", m.fw.map((i) => D.fw[i])]]);
   return { vi: c.vi, st: c.st, en: last ? Infinity : c.en, vid: v.id, head: (n, N) => [
     "========================================", "CLIP " + n + " of " + N + ": " + c.title, "Video: " + v.title, "Link: " + yt(v.id, c.st), "Time: " + fmtTime(c.st) + " to " + fmtTime(c.en),
-    "Uploaded: " + dateLine(v) + "   Views: " + nf.format(v.views), tags ? "Tags: " + tags : "",
+    "Uploaded: " + dateLine(v) + "   Views: " + nf.format(v.views) + chanLine(v), tags ? "Tags: " + tags : "",
   ].filter(Boolean).join("\n") };
 }
 function dlButton(listing) {
@@ -165,7 +170,7 @@ function videoCard(v, extra) {
   if (v.live) th.append(el("span", "b bl live", "LIVE"));
   else if (extra && extra.badge) th.append(el("span", "b bl", extra.badge));
   a.append(th, el("h3", "ti", v.title));
-  const mt = el("div", "mt", short(v.views) + " views \u00b7 " + ago(v.date));
+  const mt = el("div", "mt", dot(short(v.views) + " views", v.src ? CHANNEL : "", ago(v.date)));
   const tg = el("div", "tg");
   for (const [b] of topEntries(v.topics, 2)) tg.append(tagLink(topicTag(b), true));
   card.append(a, mt, tg);
@@ -182,7 +187,7 @@ function clipCard(c) {
   a.append(th, el("h3", "ti", c.title));
   const q = qButton({ v: v.id, t: c.st, n: c.title, x: v.title });
   q.classList.add("onthumb");
-  const mt = el("div", "mt", short(v.views) + " views");
+  const mt = el("div", "mt", dot(short(v.views) + " views", v.src ? CHANNEL : ""));
   mt.append(navLink("?v=" + encodeURIComponent(v.id), "vlink", v.title));
   const tg = el("div", "tg");
   if (c.m.sub.length) tg.append(tagLink(subTag(c.m.sub[0]), true));
@@ -370,7 +375,7 @@ function renderVideo(id) {
   left.append(hero, el("h1", "vt", v.title));
   if (v.ct && v.ct.toLowerCase() !== v.title.toLowerCase()) left.append(el("p", "vct", v.ct));
   const meta = el("div", "vmeta");
-  meta.append(el("b", null, nf.format(v.views) + " views"), " \u00b7 " + (v.date ? new Date(v.date + "T00:00:00Z").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }) : "") + " \u00b7 " + fmtTime(v.dur));
+  meta.append(el("b", null, nf.format(v.views) + " views"), " \u00b7 " + dot(v.src ? CHANNEL : "", v.date ? new Date(v.date + "T00:00:00Z").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }) : "", fmtTime(v.dur)));
   const watch = el("a", "watch", "Watch on YouTube"); watch.href = yt(v.id); watch.target = "_blank"; watch.rel = "noopener";
   left.append(meta, watch);
   const tg = el("div", "tg wrap");
@@ -390,7 +395,8 @@ function renderVideo(id) {
       const body = el("a", "cb"); body.href = yt(v.id, c.st); body.target = "_blank"; body.rel = "noopener";
       body.append(el("span", "ctl", c.title));
       const sm = el("span", "csm"); sm.dataset.ci = String(ci); body.append(sm);
-      li.append(ts, body, qButton({ v: v.id, t: c.st, n: c.title, x: v.title }));
+      const cbw = el("div", "cbw"); cbw.dataset.ci = String(ci); cbw.append(body);
+      li.append(ts, cbw, qButton({ v: v.id, t: c.st, n: c.title, x: v.title }));
       ol.append(li);
     }
     left.append(ol);
@@ -405,6 +411,21 @@ function renderVideo(id) {
   right.append(grid);
   wrap.append(left, right);
   main.replaceChildren(wrap);
+  reclips().then((R) => {
+    const list = R[v.id]; if (!list || !v.clips.length) return;
+    const by = new Map();
+    for (const r of list) { let k = v.clips[0]; for (const ci of v.clips) if (D.C[ci].st <= r[0] + 1) k = ci; if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
+    for (const [ci, rs] of by) {
+      const host = wrap.querySelector('.cbw[data-ci="' + ci + '"]'); if (!host) continue;
+      const d = el("details", "rcd"); d.append(el("summary", null, plural(rs.length, "reclip")));
+      const ul = el("ul", "rcl");
+      for (const r of rs.sort((a, b) => b[5] - a[5])) {
+        const li = el("li"); const a = el("a", null, r[3]); a.href = yt(r[2]); a.target = "_blank"; a.rel = "noopener";
+        li.append(a, el("span", "rcm", " " + dot(fmtTime(r[4]), short(r[5]) + " views", "MoreMozi"))); ul.append(li);
+      }
+      d.append(ul); host.append(d);
+    }
+  }).catch(() => {});
   summaries().then((S) => { for (const sm of wrap.querySelectorAll(".csm")) { const t = S[Number(sm.dataset.ci)]; if (t) sm.textContent = t; else sm.remove(); } }).catch(() => {});
   document.title = v.title + " \u00b7 Hormozi Library";
 }
@@ -417,7 +438,7 @@ function renderTags() {
   const find = el("input", "tfind"); find.type = "search"; find.placeholder = "Find a tag"; find.setAttribute("aria-label", "Find a tag"); find.autocomplete = "off"; find.autocapitalize = "none"; find.spellcheck = false;
   head.append(find);
   box.append(head);
-  const cnt = (key) => chipCounts({ topic: [], sub: [], stage: [], constraint: [], type: [], format: [], fw: [] }, "clips")[key];
+  const cnt = (key) => chipCounts({ topic: [], sub: [], stage: [], constraint: [], type: [], format: [], src: [], fw: [] }, "clips")[key];
   const all = chipCounts(Object.fromEntries(KEYS().map((k) => [k, []])), "clips");
   const pill = (key, c) => { const a = navLink(tagHref(key, c.id), "tag", c.name); a.append(el("span", "n", nf.format(all[key].get(c.id) || 0))); a.dataset.name = c.name.toLowerCase(); return a; };
   // Topics with their subtopics
@@ -432,7 +453,7 @@ function renderTags() {
     blk.append(big, subs); tg.append(blk);
   }
   sec.append(tg); box.append(sec);
-  for (const key of ["stage", "constraint", "type", "format", "fw"]) {
+  for (const key of ["stage", "constraint", "type", "format", "src", "fw"]) {
     const g = group(key);
     const s = el("section", "tsec"); s.append(el("h2", "sh", g.label));
     const row = el("div", "tags");
@@ -507,7 +528,7 @@ function resultRow(g) {
   th.append(img, el("span", "b br", fmtTime(v.dur)));
   const body = el("div", "sb");
   body.append(navLink("?v=" + encodeURIComponent(v.id), "st", v.title));
-  body.append(el("div", "mt", short(v.views) + " views \u00b7 " + plural(g.hits.length, "match").replace(/matchs/, "matches") + " \u00b7 " + ago(v.date)));
+  body.append(el("div", "mt", dot(short(v.views) + " views", v.src ? CHANNEL : "", plural(g.hits.length, "match").replace(/matchs/, "matches"), ago(v.date))));
   const head = el("div", "srh"); head.append(th, body);
   const ul = el("ul", "hits");
   row.append(head, ul);
@@ -523,7 +544,7 @@ function resultRow(g) {
   return row;
 }
 function clipAt(v, at) { let row = null; for (const ci of v.clips) { if (D.C[ci].st <= at + 1) row = D.C[ci]; else break; } return row; }
-const EMPTY_M = { topic: 0, stage: 0, constraint: 0, type: 0, format: 0, fw: [], sub: [] };
+const EMPTY_M = { src: 0, topic: 0, stage: 0, constraint: 0, type: 0, format: 0, fw: [], sub: [] };
 let lastSearch = null;   // { q, groups } annotated hits of the last query
 async function renderSearch(q) {
   const my = ++run;
@@ -543,7 +564,7 @@ async function renderSearch(q) {
       const v = D.byId.get(eng.videos[g.vi][0]); if (!v) continue;
       const texts = await eng.passages([...new Set(g.hits.map((h) => h.pid))]);
       if (my !== run) return;
-      groups.push({ ci: v.i, hits: g.hits.map((h) => { const at = tokenTime(texts.get(h.pid), Math.min(...h.matches.map((m) => m.off))); const c = clipAt(v, at); return { ...h, at, m: c ? c.m : EMPTY_M, ci: c ? c.i : v.clips.length ? v.clips[0] : -1 }; }) });
+      groups.push({ ci: v.i, hits: g.hits.map((h) => { const at = tokenTime(texts.get(h.pid), Math.min(...h.matches.map((m) => m.off))); const c = clipAt(v, at); return { ...h, at, m: c ? c.m : { ...EMPTY_M, src: v.src ? 2 : 1 }, ci: c ? c.i : v.clips.length ? v.clips[0] : -1 }; }) });
     }
     lastSearch = { q, groups };
   }
