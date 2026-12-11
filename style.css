@@ -41,6 +41,10 @@ main{max-width:1600px;margin:0 auto;padding:12px 12px 40px}
 .tabs.sort{margin:0 0 10px;border-bottom:1px solid var(--line);padding-bottom:8px}
 .tabs.sort .tab{border-radius:6px;padding:6px 10px}
 .tabs.sort .tab.on{background:none;color:var(--fg);box-shadow:inset 0 -2px 0 var(--acc);border-radius:0}
+.barr{display:flex;gap:6px;align-items:center;flex:none}
+.dlb{flex:none;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 14px;font-size:14px;font-weight:600;line-height:1.3}
+.dlb svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:460px){.dlb{padding:0;width:38px;height:38px;justify-content:center}.dlb .t{display:none}.dlb svg{width:18px;height:18px}.fbtn{padding:8px 13px}}
 .fbtn{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 14px;font-size:14px;font-weight:600}
 .fbtn.open{border-color:var(--fg)}
 .fpanel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 12px 10px;margin:0 0 10px}
@@ -221,3 +225,35 @@ body.has-pill{padding-bottom:76px}
 .fmore{border:1px dashed var(--mut);background:none;color:var(--acc);border-radius:999px;padding:5px 11px;font-size:13.5px;font-weight:600}
 .fwq{width:100%;max-width:360px;font-size:16px;padding:7px 12px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--fg);margin-bottom:7px;-webkit-appearance:none;appearance:none}
 
+
+/* Download sheet */
+.dls-open{overflow:hidden}
+.dls-scrim{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.55)}
+.dls{position:fixed;z-index:41;left:0;right:0;bottom:0;margin:0 auto;width:100%;max-width:480px;max-height:82vh;max-height:82dvh;overflow:auto;overscroll-behavior:contain;background:var(--bg);border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0;padding:14px 16px calc(18px + env(safe-area-inset-bottom))}
+@media (min-width:700px){.dls{top:50%;bottom:auto;transform:translateY(-50%);border-radius:16px;border-bottom:1px solid var(--line);padding-bottom:18px}}
+.dls-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:2px}
+.dls-title{font-size:19px;margin:0;letter-spacing:-.01em}
+.dls-x{border:0;background:none;color:var(--acc2);font-size:15px;font-weight:600;padding:6px 2px}
+.dls-what{margin:0 0 12px;color:var(--mut);font-size:14px}
+.dls-seg{display:flex;gap:4px;background:var(--card);border-radius:999px;padding:3px;margin:0 0 12px}
+.dls-segb{flex:1;border:0;background:none;border-radius:999px;padding:7px 10px;font-size:14px;font-weight:600;color:var(--mut)}
+.dls-segb.on{background:var(--fg);color:#111}
+.dls-prog{height:6px;border-radius:3px;background:var(--card2);overflow:hidden;margin:6px 0 8px}
+.dls-bar{height:100%;width:0;background:var(--acc);transition:width .15s linear}
+.dls-status{margin:0 0 6px;color:var(--mut);font-size:14px}
+.dls-words{font-size:15px;color:var(--mut);margin:2px 0 10px}
+.dls-words b{font-size:30px;line-height:1.1;color:var(--fg);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.dls-sw{display:flex;align-items:center;gap:10px;margin:0 0 12px;font-size:15px;cursor:pointer;position:relative}
+.dls-sw input{position:absolute;opacity:0;width:44px;height:26px;margin:0;cursor:pointer}
+.dls-knob{position:relative;flex:none;width:44px;height:26px;border-radius:13px;background:var(--card2);border:1px solid var(--line);transition:background .15s}
+.dls-knob::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:var(--fg);transition:transform .15s}
+.dls-sw input:checked + .dls-knob{background:var(--acc);border-color:var(--acc)}
+.dls-sw input:checked + .dls-knob::after{transform:translateX(18px);background:#fff}
+.dls-sw input:focus-visible + .dls-knob{outline:2px solid var(--acc2);outline-offset:2px}
+.dls-parts{display:flex;flex-direction:column;gap:8px;max-height:42vh;overflow:auto}
+.dls-part{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border-radius:10px;padding:8px 8px 8px 12px}
+.dls-pl{display:flex;flex-direction:column;min-width:0;font-size:14.5px}
+.dls-pm{color:var(--mut);font-size:12.5px}
+.dls-go{flex:none;border:0;background:var(--acc);color:#fff;font-weight:700;border-radius:999px;padding:9px 18px;font-size:14px;min-width:96px}
+.dls-go.done{background:#1f8a4c}
+.dls-parts > .dls-go{align-self:flex-start}

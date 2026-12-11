@@ -1,11 +1,11 @@
 // Search engine. Runs in the browser and in Node (for tests). No server involved:
 // it fetches only the small index files a query needs from static hosting.
-import { tokens, termShard } from "./tok.js?v=mxim4yv2";
+import { tokens, termShard } from "./tok.js?v=mxisw21n";
 
 const EMPTY = new Int32Array(0);
 const MAX_CLAUSES = 8, MAX_PHRASE = 14;
 
-async function gunzipIfNeeded(buf) {
+export async function gunzipIfNeeded(buf) {
   const u = new Uint8Array(buf);
   if (u[0] === 0x1f && u[1] === 0x8b) {
     const stream = new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"));

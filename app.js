@@ -1,8 +1,9 @@
-import { Engine, fmtTime, clipUrl, clipStart, tokenTime } from "./engine.js?v=mxim4yv2";
-import { tokens } from "./tok.js?v=mxim4yv2";
-import { createQueue } from "./queue.js?v=mxim4yv2";
-import { mountQueueSheet } from "./queue-ui.js?v=mxim4yv2";
-import { createFilterChips, readState, writeState, passes, facetGroups, frameworkGroup, frameworkSlugs } from "./filters.js?v=mxim4yv2";
+import { Engine, fmtTime, clipUrl, clipStart, tokenTime } from "./engine.js?v=mxisw21n";
+import { tokens } from "./tok.js?v=mxisw21n";
+import { createQueue } from "./queue.js?v=mxisw21n";
+import { mountQueueSheet } from "./queue-ui.js?v=mxisw21n";
+import { createDownloader, downloadIcon } from "./download.js?v=mxisw21n";
+import { createFilterChips, readState, writeState, passes, facetGroups, frameworkGroup, frameworkSlugs } from "./filters.js?v=mxisw21n";
 
 // Catalog: video and clip grids sorted by YouTube views, tag listings, a tag index, video pages, transcript search.
 // Every view is a URL query: ?tab=clips&sort=new&page=2&topic=sales  ?v=ID  ?p=tags  ?q=words
@@ -30,7 +31,7 @@ const plural = (n, w) => nf.format(n) + " " + w + (n === 1 ? "" : "s");
 // ---------- data ----------
 let D = null, GROUPS = [], bits = new Map();
 const bitOf = (key, id) => bits.get(key + "\u0000" + id) || 0;
-const dataReady = eng.bin("d/cat.json?v=mxim4yv2").then((u) => {
+const dataReady = eng.bin("d/cat.json?v=mxisw21n").then((u) => {
   const j = JSON.parse(new TextDecoder().decode(u));
   const V = j.v.map((r, i) => ({ i, id: r[0], title: r[1], ct: r[2], date: r[3], dur: r[4], views: r[5], live: r[6], clips: [], topics: new Map(), subs: new Map() }));
   const C = j.c.map((r, i) => ({ i, vi: r[0], st: r[1], en: r[2], title: r[3], m: { topic: r[4], stage: r[5], constraint: r[6], type: r[7], format: r[8], fw: r[9], sub: r[10] } }));
@@ -50,7 +51,7 @@ const dataReady = eng.bin("d/cat.json?v=mxim4yv2").then((u) => {
   window.__cat = D;
 });
 let sums = null;
-const summaries = () => sums || (sums = eng.bin("d/sum.json?v=mxim4yv2").then((u) => JSON.parse(new TextDecoder().decode(u))));
+const summaries = () => sums || (sums = eng.bin("d/sum.json?v=mxisw21n").then((u) => JSON.parse(new TextDecoder().decode(u))));
 const group = (key) => GROUPS.find((g) => g.key === key);
 const chipOf = (key, id) => { const g = group(key); return g && g.chips.find((c) => c.id === id); };
 const KEYS = () => GROUPS.map((g) => g.key);
@@ -98,6 +99,45 @@ function qButton(item) {
   return b;
 }
 queue.subscribe(() => { for (const b of document.querySelectorAll(".qadd")) b._sync && b._sync(); });
+
+// ---------- download ----------
+const downloader = createDownloader({ eng, engine });
+const SKIP_TAGS = new Set(["any", "none", "other"]);
+const maskNames = (key, mask) => group(key).chips.filter((c) => (mask & c.bit) && !SKIP_TAGS.has(c.id)).map((c) => c.name);
+const topicNames = (mask) => D.topics.filter((_, b) => mask & (2 ** b)).map((t) => t[1]);
+const tagLine = (parts) => parts.filter(([, l]) => l.length).map(([k, l]) => k + ": " + l.join(", ")).join("; ");
+const dateLine = (v) => v.date || "unknown";
+function videoItem(v) {
+  const top = (m, n) => topEntries(m, n).map((x) => x[0]);
+  const fac = {};
+  for (const key of ["stage", "constraint", "type", "format"]) {
+    const cnt = new Map();
+    for (const ci of v.clips) for (const c of group(key).chips) if (!SKIP_TAGS.has(c.id) && (D.C[ci].m[key] & c.bit)) cnt.set(c.name, (cnt.get(c.name) || 0) + 1);
+    fac[key] = topEntries(cnt, 2).map((x) => x[0]);
+  }
+  const fwc = new Map();
+  for (const ci of v.clips) for (const i of D.C[ci].m.fw) fwc.set(D.fw[i], (fwc.get(D.fw[i]) || 0) + 1);
+  const tags = tagLine([["Topics", top(v.topics, 3).map((b) => D.topics[b][1])], ["Subtopics", top(v.subs, 5).map((s) => D.subs[s][1])], ["Stage", fac.stage], ["Constraint", fac.constraint], ["Business", fac.type], ["Format", fac.format], ["Frameworks", topEntries(fwc, 5).map((x) => x[0])]]);
+  return { vi: v.i, st: 0, en: Infinity, vid: v.id, head: (n, N) => [
+    "========================================", "VIDEO " + n + " of " + N + ": " + v.title, "Link: " + yt(v.id), "Uploaded: " + dateLine(v) + "   Views: " + nf.format(v.views) + "   Length: " + fmtTime(v.dur), tags ? "Tags: " + tags : "",
+  ].filter(Boolean).join("\n") };
+}
+function clipItem(c) {
+  const v = D.V[c.vi];
+  const last = c.en >= v.dur;
+  const m = c.m;
+  const tags = tagLine([["Topics", topicNames(m.topic)], ["Subtopics", m.sub.map((s) => D.subs[s][1])], ["Stage", maskNames("stage", m.stage)], ["Constraint", maskNames("constraint", m.constraint)], ["Business", maskNames("type", m.type)], ["Format", maskNames("format", m.format)], ["Frameworks", m.fw.map((i) => D.fw[i])]]);
+  return { vi: c.vi, st: c.st, en: last ? Infinity : c.en, vid: v.id, head: (n, N) => [
+    "========================================", "CLIP " + n + " of " + N + ": " + c.title, "Video: " + v.title, "Link: " + yt(v.id, c.st), "Time: " + fmtTime(c.st) + " to " + fmtTime(c.en),
+    "Uploaded: " + dateLine(v) + "   Views: " + nf.format(v.views), tags ? "Tags: " + tags : "",
+  ].filter(Boolean).join("\n") };
+}
+function dlButton(listing) {
+  const b = el("button", "dlb"); b.type = "button"; b.setAttribute("aria-label", "Download text");
+  b.append(downloadIcon(), el("span", "t", "Download"));
+  b.addEventListener("click", () => downloader.open(listing));
+  return b;
+}
 
 // ---------- header ----------
 const qInput = $("#q");
@@ -294,7 +334,14 @@ function renderList() {
     { text: "Clips", n: clips.length, href: hrefWith({ tab: "clips" }), on: tab === "clips" },
   ], "tabs kind"));
   ensureChips();
-  bar.append(filterButton(st));
+  const barr = el("div", "barr");
+  barr.append(filterButton(st));
+  if (list.length) {
+    const label = filtered ? [...KEYS()].flatMap((key) => st[key].map((id) => chipOf(key, id)?.name).filter(Boolean)).join(" + ") : "all";
+    const sortText = SORTS.find((s) => s[0] === sort)[1].toLowerCase();
+    barr.append(dlButton({ label, sortText: sortText === "most viewed" ? "most viewed first" : sortText, fetched: D.fetched, mode: tab, modes: { videos: { items: () => sortVideos(videos, sort).map(videoItem) }, clips: { items: () => sortClips(clips, sort).map(clipItem) } } }));
+  }
+  bar.append(barr);
   frag.append(bar);
   frag.append(tabs(SORTS.map(([k, t]) => ({ text: t, href: hrefWith({ sort: k === "views" ? null : k }), on: sort === k })), "tabs sort"));
   panel.hidden = !panelOpen;
@@ -496,7 +543,7 @@ async function renderSearch(q) {
       const v = D.byId.get(eng.videos[g.vi][0]); if (!v) continue;
       const texts = await eng.passages([...new Set(g.hits.map((h) => h.pid))]);
       if (my !== run) return;
-      groups.push({ ci: v.i, hits: g.hits.map((h) => { const at = tokenTime(texts.get(h.pid), Math.min(...h.matches.map((m) => m.off))); const c = clipAt(v, at); return { ...h, at, m: c ? c.m : EMPTY_M }; }) });
+      groups.push({ ci: v.i, hits: g.hits.map((h) => { const at = tokenTime(texts.get(h.pid), Math.min(...h.matches.map((m) => m.off))); const c = clipAt(v, at); return { ...h, at, m: c ? c.m : EMPTY_M, ci: c ? c.i : v.clips.length ? v.clips[0] : -1 }; }) });
     }
     lastSearch = { q, groups };
   }
@@ -515,9 +562,16 @@ async function renderSearch(q) {
   h.append(total ? plural(total, "match").replace(/matchs/, "matches") + " in " + plural(kept.length, "video") : "No matches");
   frag.append(h);
   const bar = el("div", "bar");
-  bar.append(tabs([["views", "Most viewed"], ["matches", "Most matches"], ["new", "Newest"]].map(([k, t]) => ({ text: t, href: hrefWith({ sort: k === "views" ? null : k }), on: sort === k })), "tabs sort"));
+  bar.append(tabs([["views", "Most viewed"], ["matches", "Matches"], ["new", "Newest"]].map(([k, t]) => ({ text: t, href: hrefWith({ sort: k === "views" ? null : k }), on: sort === k })), "tabs sort"));
   ensureChips();
-  bar.append(filterButton(st));
+  const barr = el("div", "barr");
+  barr.append(filterButton(st));
+  if (kept.length) {
+    const sortText = { views: "most viewed first", matches: "most matches first", new: "newest first" }[sort];
+    const clipItems = () => { const out = []; for (const g of kept) { const v = D.V[g.ci]; const seen = new Set(); for (const h of g.hits) { if (h.ci < 0) { if (!seen.has(-1)) { seen.add(-1); out.push(videoItem(v)); } } else if (!seen.has(h.ci)) seen.add(h.ci); } for (const ci of [...seen].filter((x) => x >= 0).sort((x, y) => D.C[x].st - D.C[y].st)) out.push(clipItem(D.C[ci])); } return out; };
+    barr.append(dlButton({ label: "search " + q, sortText, fetched: D.fetched, mode: "clips", choose: true, modes: { videos: { items: () => kept.map((g) => videoItem(D.V[g.ci])) }, clips: { items: clipItems } } }));
+  }
+  bar.append(barr);
   frag.append(bar);
   panel.hidden = !panelOpen;
   frag.append(panel);
