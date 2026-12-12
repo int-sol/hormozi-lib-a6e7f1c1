@@ -2,8 +2,8 @@
 // and splits the result into parts. No DOM in here, so Node can import it too.
 //   item: { vi: video index, st, en: seconds (a whole video is 0 to Infinity), head: (n, total) => header text }
 //   ads:  { videoId: [[start, end], ...] } seconds to drop (d/ads.json)
-import { tokens } from "./tok.js?v=mxiztuab";
-import { fmtTime, gunzipIfNeeded } from "./engine.js?v=mxiztuab";
+import { tokens } from "./tok.js?v=mxjunfff";
+import { fmtTime, gunzipIfNeeded } from "./engine.js?v=mxjunfff";
 
 export const LIMIT = 150000;          // words in one part, at most
 export const PREFACE_WORDS = 80;      // room kept for a part's opening lines

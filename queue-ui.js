@@ -3,7 +3,7 @@
 //   collapsed: a small pill, bottom right, showing the count. Hidden while the queue is empty.
 //   expanded:  a sheet over the results with the list (swipe left removes, grip reorders), Play on YouTube, Step through, Clear.
 //   tap the pill to open, drag it up to pull the sheet up, drag the sheet's top down or tap outside to close.
-import { clipLink, playlistLinks, attachSwipe, reducedMotion } from "./queue.js?v=mxiztuab";
+import { clipLink, playlistLinks, attachSwipe, reducedMotion } from "./queue.js?v=mxjunfff";
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const fmt = (sec) => { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60; const p = (n) => String(n).padStart(2, "0"); return h ? h + ":" + p(m) + ":" + p(s) : m + ":" + p(s); };

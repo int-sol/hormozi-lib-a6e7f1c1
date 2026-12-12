@@ -265,3 +265,12 @@ body.has-pill{padding-bottom:76px}
 .rcl li{padding:3px 0;line-height:1.35}
 .rcl a{color:var(--fg)}
 .rcm{color:var(--mut);font-size:12px}
+
+/* Swipe right to queue on clip and video cards, search hits and clip rows of a video page */
+.card.sw-row,.hit.sw-row,.chap.sw-row{-webkit-touch-callout:none}
+.card,.hit,.chap,.card .sw-front,.hit .sw-front,.chap .sw-front{touch-action:pan-y}
+.card.sw-row>.sw-front{background:var(--bg)}
+.chap.sw-row{display:block;padding:0}
+.chap.sw-row>.sw-front{display:flex;align-items:flex-start;gap:10px;padding:10px 0;background:var(--bg)}
+.hit.sw-row{display:block;padding:0}
+.hit.sw-row>.sw-front{display:flex;align-items:center;gap:8px;padding:8px 0;background:var(--card)}

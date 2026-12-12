@@ -1,9 +1,9 @@
-import { Engine, fmtTime, clipUrl, clipStart, tokenTime } from "./engine.js?v=mxiztuab";
-import { tokens } from "./tok.js?v=mxiztuab";
-import { createQueue } from "./queue.js?v=mxiztuab";
-import { mountQueueSheet } from "./queue-ui.js?v=mxiztuab";
-import { createDownloader, downloadIcon } from "./download.js?v=mxiztuab";
-import { createFilterChips, readState, writeState, passes, facetGroups, sourceGroup, frameworkGroup, frameworkSlugs } from "./filters.js?v=mxiztuab";
+import { Engine, fmtTime, clipUrl, clipStart, tokenTime } from "./engine.js?v=mxjunfff";
+import { tokens } from "./tok.js?v=mxjunfff";
+import { createQueue, attachSwipe } from "./queue.js?v=mxjunfff";
+import { mountQueueSheet } from "./queue-ui.js?v=mxjunfff";
+import { createDownloader, downloadIcon } from "./download.js?v=mxjunfff";
+import { createFilterChips, readState, writeState, passes, facetGroups, sourceGroup, frameworkGroup, frameworkSlugs } from "./filters.js?v=mxjunfff";
 
 // Catalog: video and clip grids sorted by YouTube views, tag listings, a tag index, video pages, transcript search.
 // Every view is a URL query: ?tab=clips&sort=new&page=2&topic=sales  ?v=ID  ?p=tags  ?q=words
@@ -31,7 +31,7 @@ const plural = (n, w) => nf.format(n) + " " + w + (n === 1 ? "" : "s");
 // ---------- data ----------
 let D = null, GROUPS = [], bits = new Map();
 const bitOf = (key, id) => bits.get(key + "\u0000" + id) || 0;
-const dataReady = eng.bin("d/cat.json?v=mxiztuab").then((u) => {
+const dataReady = eng.bin("d/cat.json?v=mxjunfff").then((u) => {
   const j = JSON.parse(new TextDecoder().decode(u));
   const V = j.v.map((r, i) => ({ i, id: r[0], title: r[1], ct: r[2], date: r[3], dur: r[4], views: r[5], live: r[6], src: r[7] || 0, clips: [], topics: new Map(), subs: new Map() }));
   const C = j.c.map((r, i) => ({ i, vi: r[0], st: r[1], en: r[2], title: r[3], m: { topic: r[4], stage: r[5], constraint: r[6], type: r[7], format: r[8], fw: r[9], sub: r[10], src: V[r[0]].src ? 2 : 1 } }));
@@ -52,8 +52,8 @@ const dataReady = eng.bin("d/cat.json?v=mxiztuab").then((u) => {
 });
 let sums = null;
 let rcs = null;
-const reclips = () => rcs || (rcs = eng.bin("d/rc.json?v=mxiztuab").then((u) => JSON.parse(new TextDecoder().decode(u))));
-const summaries = () => sums || (sums = eng.bin("d/sum.json?v=mxiztuab").then((u) => JSON.parse(new TextDecoder().decode(u))));
+const reclips = () => rcs || (rcs = eng.bin("d/rc.json?v=mxjunfff").then((u) => JSON.parse(new TextDecoder().decode(u))));
+const summaries = () => sums || (sums = eng.bin("d/sum.json?v=mxjunfff").then((u) => JSON.parse(new TextDecoder().decode(u))));
 const group = (key) => GROUPS.find((g) => g.key === key);
 const chipOf = (key, id) => { const g = group(key); return g && g.chips.find((c) => c.id === id); };
 const KEYS = () => GROUPS.map((g) => g.key);
@@ -159,10 +159,24 @@ qInput.addEventListener("input", () => {
 
 // ---------- shared pieces ----------
 const main = $("#main");
+// Swipe a clip or video row right to add it to the queue, left to remove it (touch only, so a mouse drag still selects text).
+// The listener sits on #main, which stays in the page while views are swapped, so rows rendered later are covered too.
+function swipeData(row, item) { row.dataset.qv = item.v; row.dataset.qt = String(Math.floor(item.t)); row.dataset.qn = item.n; row.dataset.qx = item.x || ""; }
+attachSwipe(main, {
+  rowSelector: ".card, .hit, .chap",
+  touchOnly: true,
+  itemOf: (row) => (row.dataset.qv ? { v: row.dataset.qv, t: Number(row.dataset.qt), n: row.dataset.qn, x: row.dataset.qx } : null),
+  rightEnabled: (it) => !queue.has(it.v, it.t),
+  leftEnabled: (it) => queue.has(it.v, it.t),
+  onRight: (it) => queue.add(it),
+  onLeft: (it) => { const i = queue.items().findIndex((x) => x.v === it.v && x.t === Math.floor(it.t)); if (i >= 0) queue.remove(i); },
+});
+
 function tagLink(t, small) { const a = navLink(tagHref(t.key, t.id), "tag" + (small ? " sm" : ""), t.name); return a; }
 function videoCard(v, extra) {
   const card = el("article", "card");
   card.dataset.id = v.id; card.dataset.views = String(v.views); card.dataset.date = v.date;
+  swipeData(card, { v: v.id, t: 0, n: v.title, x: v.ct || "" });
   const a = navLink("?v=" + encodeURIComponent(v.id), "cl");
   const th = el("div", "th");
   const img = el("img"); img.src = thumb(v.id); img.alt = ""; img.loading = "lazy"; img.decoding = "async";
@@ -180,6 +194,7 @@ function clipCard(c) {
   const v = D.V[c.vi];
   const card = el("article", "card clipc");
   card.dataset.id = v.id; card.dataset.views = String(v.views); card.dataset.t = String(c.st);
+  swipeData(card, { v: v.id, t: c.st, n: c.title, x: v.title });
   const a = el("a", "cl"); a.href = yt(v.id, c.st); a.target = "_blank"; a.rel = "noopener";
   const th = el("div", "th");
   const img = el("img"); img.src = thumb(v.id); img.alt = ""; img.loading = "lazy"; img.decoding = "async";
@@ -396,6 +411,7 @@ function renderVideo(id) {
       body.append(el("span", "ctl", c.title));
       const sm = el("span", "csm"); sm.dataset.ci = String(ci); body.append(sm);
       const cbw = el("div", "cbw"); cbw.dataset.ci = String(ci); cbw.append(body);
+      swipeData(li, { v: v.id, t: c.st, n: c.title, x: v.title });
       li.append(ts, cbw, qButton({ v: v.id, t: c.st, n: c.title, x: v.title }));
       ol.append(li);
     }
@@ -515,6 +531,7 @@ async function hitRows(v, hits, ul) {
     const li = el("li", "hit");
     const a = el("a", "hl"); a.href = clipUrl(v.id, h.at); a.target = "_blank"; a.rel = "noopener";
     a.append(el("span", "ts", fmtTime(h.at)), snippet(text, ranges));
+    swipeData(li, { v: v.id, t: clipStart(h.at), n: v.title, x: text.slice(0, 120) });
     li.append(a, qButton({ v: v.id, t: clipStart(h.at), n: v.title, x: text.slice(0, 120) }));
     ul.append(li);
   }

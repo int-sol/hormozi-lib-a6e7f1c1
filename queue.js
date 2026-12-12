@@ -103,7 +103,7 @@ export function prepareSwipeRow(row) {
 // commit: "spring"  the row springs back, the strip shows a check for a moment
 //         "slide"   the row slides out to the left and collapses (queue view rows)
 export function attachSwipe(root, { rowSelector, frontSelector = ".sw-front", itemOf, onRight, onLeft, rightEnabled = () => true, leftEnabled = () => true,
-  commit = () => "spring", thresholdFraction = 0.32, slop = 8, ignoreSelector = ".qgrip" }) {
+  commit = () => "spring", thresholdFraction = 0.32, slop = 8, ignoreSelector = ".qgrip", touchOnly = false }) {
   let st = null;
   let swallowUntil = 0;
 
@@ -205,20 +205,28 @@ export function attachSwipe(root, { rowSelector, frontSelector = ".sw-front", it
 
   // Touch is followed with touch events, not pointer events: Chrome and Safari can fire pointercancel in the middle of a
   // sideways touch (seen in headless Chrome on the second swipe of a row) while touchmove keeps coming.
+  // touchend is not always delivered on iOS, and a stale touch id would then make later touches be ignored.
+  // A new touchstart therefore settles an unfinished gesture first, and the end is also recognised when the last finger lifts.
+  const endTouch = (e) => {
+    if (st?.kind !== "touch") return false;
+    if (touchById(e.changedTouches)) return true;
+    return e.touches.length === 0;
+  };
   let touchId = null;
   const touchById = (list) => { for (const t of list) if (t.identifier === touchId) return t; return null; };
   root.addEventListener("touchstart", (e) => {
+    if (st?.kind === "touch") end(null, true);
     if (e.touches.length !== 1) { st = null; touchId = null; return; }
     const row = rowAt(e.target); if (!row) return;
     touchId = e.touches[0].identifier;
     begin(row, e.touches[0].clientX, e.touches[0].clientY, "touch");
   }, { passive: true });
   addEventListener("touchmove", (e) => { const t = st?.kind === "touch" && touchById(e.touches); if (t) move(t.clientX, t.clientY, e); }, { passive: false });
-  addEventListener("touchend", (e) => { if (st?.kind === "touch" && touchById(e.changedTouches)) { end(e, false); touchId = null; } }, { passive: false });
-  addEventListener("touchcancel", (e) => { if (st?.kind === "touch" && touchById(e.changedTouches)) { end(e, true); touchId = null; } });
+  addEventListener("touchend", (e) => { if (endTouch(e)) { end(e, false); touchId = null; } }, { passive: false });
+  addEventListener("touchcancel", (e) => { if (endTouch(e)) { end(e, true); touchId = null; } });
 
   // Mouse and pen
-  root.addEventListener("pointerdown", (e) => {
+  if (!touchOnly) root.addEventListener("pointerdown", (e) => {
     if (e.pointerType === "touch" || (e.pointerType === "mouse" && e.button !== 0)) return;
     const row = rowAt(e.target); if (!row) return;
     begin(row, e.clientX, e.clientY, "mouse");

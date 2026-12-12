@@ -1,6 +1,6 @@
 // Search engine. Runs in the browser and in Node (for tests). No server involved:
 // it fetches only the small index files a query needs from static hosting.
-import { tokens, termShard } from "./tok.js?v=mxiztuab";
+import { tokens, termShard } from "./tok.js?v=mxjunfff";
 
 const EMPTY = new Int32Array(0);
 const MAX_CLAUSES = 8, MAX_PHRASE = 14;

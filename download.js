@@ -3,7 +3,7 @@
 //   item: { vi, st, en, vid (video id), head: (n, total) => text }
 // Fetches the transcript shards only after the sheet opens, shows progress, then the word count, an inline timestamps
 // switch and one download button per part. One plain .txt per part.
-import { loadBodies, renderAll, planParts, countWords, LIMIT, PREFACE_WORDS } from "./export.js?v=mxiztuab";
+import { loadBodies, renderAll, planParts, countWords, LIMIT, PREFACE_WORDS } from "./export.js?v=mxjunfff";
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const nf = new Intl.NumberFormat("en-US");
